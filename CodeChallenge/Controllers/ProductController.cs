@@ -6,16 +6,10 @@ namespace CodeChallenge.Controllers
 {
     [ApiController]
     [Route("[controller]")]
+    [Produces("application/json")]
     public class ProductController : ControllerBase
     {
         private readonly IProductService _productService;
-        private List<Product> _dbContext = new List<Product>() {
-            new (1, "Test1", "Test1", 1),
-            new (2, "Test2", "Test2", 2),
-            new (3, "Test3", "Test3", 3),
-            new (4, "Test4", "Test4", 4),
-            new (5, "Test5", "Test5", 5)
-        };
 
         public ProductController(IProductService productService)
         {
@@ -23,47 +17,47 @@ namespace CodeChallenge.Controllers
         }
 
         [HttpGet]
-        public async Task<IEnumerable<Product>> GetProducts()
+        public async Task<ActionResult<IEnumerable<Product>>> GetProducts()
         {
-            return await _productService.GetProducts(_dbContext);
+            return Ok(await _productService.GetProductsAsync());
         }
 
-        [HttpGet("{id}")]
-        public async Task<IActionResult> GetProductsById(int id)
+        [HttpGet("{id:int}", Name = nameof(GetProductById))]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<ActionResult<Product>> GetProductById(int id)
         {
-            var result = await _productService.GetProductById(id, _dbContext);
-            if (result == null)
-                return NotFound();
-            return Ok(result);
+            var product = await _productService.GetProductByIdAsync(id);
+            return product is null ? NotFound() : Ok(product);
         }
-        [HttpPost()]
-        public async Task<IActionResult> AddProduct(Product newProduct)
+
+        [HttpPost]
+        [ProducesResponseType(StatusCodes.Status201Created)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<Product>> AddProduct(ProductRequest request)
         {
-            if (ModelState.IsValid)
-            {
-                await _productService.AddProduct(newProduct, _dbContext);
-                return Ok(newProduct);
-            }
-            else return BadRequest();
+            var product = await _productService.AddProductAsync(request);
+            return CreatedAtAction(nameof(GetProductById), new { id = product.Id }, product);
         }
-        [HttpPut()]
-        public async Task<IActionResult> UpsertProduct(Product newProduct)
+
+        [HttpPut("{id:int}")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status201Created)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<Product>> UpsertProduct(int id, ProductRequest request)
         {
-            if (ModelState.IsValid)
-            {
-                await _productService.UpdateProduct(newProduct, _dbContext);
-                return Ok(newProduct);
-            }
-            else return BadRequest();
+            var (product, created) = await _productService.UpsertProductAsync(id, request);
+
+            return created
+                ? CreatedAtAction(nameof(GetProductById), new { id = product.Id }, product)
+                : Ok(product);
         }
-        [HttpDelete()]
+
+        [HttpDelete("{id:int}")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> DeleteProduct(int id)
         {
-            var productToDelete = await _productService.DeleteProduct(id, _dbContext);
-            if (productToDelete == null)
-                return NotFound();
-
-            return Ok(productToDelete);
+            return await _productService.DeleteProductAsync(id) ? NoContent() : NotFound();
         }
     }
 }
