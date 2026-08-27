@@ -1,57 +1,48 @@
-﻿using CodeChallenge.Interface;
+using CodeChallenge.Interface;
 using CodeChallenge.Models;
-using System.Collections.Generic;
 
 namespace CodeChallenge.Service
 {
     public class ProductService : IProductService
     {
-        public async Task<Product> AddProduct(Product newProduct,List<Product> _dbContext)
+        private readonly IProductStore _store;
+
+        public ProductService(IProductStore store)
         {
-            await Task.Delay(20);
-            _dbContext.Add(newProduct);
-            return newProduct;
+            _store = store;
         }
 
-        public async Task<Product> DeleteProduct(int id, List<Product> _dbContext)
-        {
-            await Task.Delay(20);
-            var productDeleted = _dbContext.Where(p => p.Id == id).FirstOrDefault();
-            if (productDeleted != null)
+        public Task<IEnumerable<Product>> GetProductsAsync() => _store.GetAllAsync();
+
+        public Task<Product?> GetProductByIdAsync(int id) => _store.GetByIdAsync(id);
+
+        public Task<Product> AddProductAsync(ProductRequest request) =>
+            _store.AddAsync(new Product
             {
-                _dbContext.Remove(productDeleted);
-            }
+                Name = request.Name,
+                Description = request.Description,
+                Price = request.Price,
+                CreatedDate = DateTime.UtcNow
+            });
 
-            return null;
-        }
-
-        public async Task<Product> GetProductById(int id, List<Product> _dbContext)
+        public async Task<(Product Product, bool Created)> UpsertProductAsync(int id, ProductRequest request)
         {
-            await Task.Delay(20);
-            var result = _dbContext.Where(p => p.Id == id).FirstOrDefault();
-            return result;
-        }
+            var existing = await _store.GetByIdAsync(id);
 
-        public async Task<IEnumerable<Product>> GetProducts(List<Product> _dbContext)
-        {
-            await Task.Delay(20);
-            return _dbContext;
-        }
-
-        public async Task<Product> UpdateProduct(Product upsertProduct, List<Product> _dbContext)
-        {
-            await Task.Delay(20);
-            var existingProduct = _dbContext.Where(p => p.Id == upsertProduct.Id).FirstOrDefault();
-            if (existingProduct == null)
+            var product = new Product
             {
-                _dbContext.Add(upsertProduct);
-            }
-            else
-            {
-                //update existing product
-                existingProduct = upsertProduct;
-            }
-            return upsertProduct;
+                Id = id,
+                Name = request.Name,
+                Description = request.Description,
+                Price = request.Price,
+                // CreatedDate is stamped once, on creation, and survives every update.
+                CreatedDate = existing?.CreatedDate ?? DateTime.UtcNow
+            };
+
+            var created = await _store.UpsertAsync(product);
+            return (product, created);
         }
+
+        public Task<bool> DeleteProductAsync(int id) => _store.RemoveAsync(id);
     }
 }
